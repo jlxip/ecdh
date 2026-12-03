@@ -1,5 +1,5 @@
-span#mypubkey {
-    overflow-wrap: break-word;
+#mypubkey {
+    max-width: 100%;
 }
 
 textarea {

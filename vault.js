@@ -1,68 +1,53 @@
 "use strict";
 
-// This file contains an abstraction over "localStorage", which is slightly
-// simpler in this scenario
-
-function utf8_to_b64(str) {
-    const ret = btoa(unescape(encodeURIComponent(str)));
-    return ret.replace(/\//g, '_').replace(/\+/g, '-').replace(/=/g, '');
-}
-
-function b64_to_utf8(str) {
-    const ret = str.replace(/_/g, '/').replace(/-/g, '+');
-    return decodeURIComponent(escape(atob(ret)));
-}
-
-// Namespace
+// Session names and derived keys live only in this page's JavaScript memory.
 var VAULT = {
-    saveMyKeys: function(pub, priv) {
-        localStorage.setItem('pub', pub);
-        localStorage.setItem('priv', priv);
-    },
-    getPub: function() {
-        return localStorage.getItem('pub');
-    },
-    getPriv: function() {
-        return localStorage.getItem('priv');
-    },
-    hasKeypair: function() {
-        return this.getPub() !== null;
-    },
-
-
+    _secrets: new Map(),
 
     get: function(name) {
-        return localStorage.getItem('S'+utf8_to_b64(name));
+        return this._secrets.get(name) || null;
     },
     exists: function(name) {
-        return this.get(name) !== null;
+        return this._secrets.has(name);
     },
     hasSecret: function(secret) {
-        for(const n of Object.keys(localStorage)) {
-            if(localStorage.getItem(n) === secret) {
+        for (const value of this._secrets.values()) {
+            if (value === secret)
                 return true;
-            }
         }
-
         return false;
     },
     save: function(name, secret) {
-        localStorage.setItem('S'+utf8_to_b64(name), secret);
+        this._secrets.set(name, secret);
     },
     getSecrets: function() {
-        let ret = [];
-        const names = Object.keys(localStorage).sort();
-        for(const n of names) {
-            if(n[0] === 'S') {
-                ret.push([b64_to_utf8(n.substr(1)), localStorage.getItem(n)]);
-            }
-        }
-        return ret;
+        return Array.from(this._secrets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
     },
 
-
-
-    panic: function() {
-        localStorage.clear();
+    // Earlier versions stored keys at this origin. Remove only entries matching
+    // their format; do not clear storage shared with other pages on the origin.
+    discardLegacy: function() {
+        try {
+            const oldPublic = localStorage.getItem('pub');
+            const oldPrivate = localStorage.getItem('priv');
+            if (oldPublic && /^[0-9a-f]{64}$/i.test(oldPublic))
+                localStorage.removeItem('pub');
+            if (oldPrivate && /^[0-9a-f]{1,64}$/i.test(oldPrivate))
+                localStorage.removeItem('priv');
+            for (const name of Object.keys(localStorage)) {
+                if (/^S[A-Za-z0-9_-]+$/.test(name) &&
+                    /^[0-9a-f]{64}$/i.test(localStorage.getItem(name)))
+                    localStorage.removeItem(name);
+            }
+        } catch (e) {
+            // Storage can be disabled. The in-memory session still works.
+        }
+    },
+    dispose: function() {
+        this._secrets.clear();
+        const key = CRYPTO.KEX._key;
+        if (key && key.priv && Array.isArray(key.priv.words))
+            key.priv.words.fill(0);
+        CRYPTO.KEX._key = null;
     }
 };

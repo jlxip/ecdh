@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+git diff --cached --check
+node --check crypto.js
+node --check ui.js
+node --check vault.js
+if [ ! -d node_modules/elliptic ] || [ ! -d node_modules/sjcl ]; then
+    echo 'Run npm ci before committing.' >&2
+    exit 1
+fi
+npm test --silent

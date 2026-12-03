@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "elliptic": "6.6.1",
+    "sjcl": "1.0.9"
+  }
+}

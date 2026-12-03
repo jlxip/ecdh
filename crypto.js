@@ -24,7 +24,17 @@ var CRYPTO = {
         derive: function (alice) {
             let other;
             try {
-                other = this._ec.keyFromPublic(alice, 'hex').getPublic();
+                // Public keys created by this app are canonical 32-byte x coordinates.
+                // elliptic's Montgomery validate() accepts x=0, despite its small order.
+                if (!/^[0-9a-f]{64}$/i.test(alice))
+                    throw new Error('Invalid public key encoding');
+
+                const key = this._ec.keyFromPublic(alice, 'hex');
+                other = key.getPublic();
+                if (other.getX().isZero() ||
+                    other.encode('hex').toLowerCase() !== alice.toLowerCase() ||
+                    !key.validate().result)
+                    throw new Error('Public key is not in the prime-order subgroup');
             } catch(e) {
                 alert('Invalid key');
                 throw new Error('Invalid key');
@@ -32,6 +42,8 @@ var CRYPTO = {
 
             // Diffie-Hellman shared secret
             const shared = this._key.derive(other);
+            if (shared.isZero())
+                throw new Error('Invalid shared secret');
             // Turn this BigNumber into a sjcl bitArray
             // SJCL's bitArray is an array of 4-byte words
             // shared.words is actually an array of 26-bit words
